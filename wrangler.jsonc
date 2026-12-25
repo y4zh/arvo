@@ -1,7 +1,1 @@
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "arvo",
-  "pages_build_output_dir": ".svelte-kit/cloudflare",
-  "compatibility_date": "2026-01-01",
-  "compatibility_flags": ["nodejs_compat"]
-}
+{"$schema":"node_modules/wrangler/config-schema.json","compatibility_date":"2026-01-01","compatibility_flags":["nodejs_compat"],"name":"arvo","pages_build_output_dir":".svelte-kit/cloudflare","vars":{"BETTER_AUTH_URL":"https://arvo.ilyaswilian.web.id","DATABASE_URL":"libsql://arvo-y4zh.aws-ap-southeast-1.turso.io","PUBLIC_APP_DOMAIN":"arvo.ilyaswilian.web.id","PUBLIC_APP_NAME":"arvo","PUBLIC_APP_ORIGIN":"https://arvo.ilyaswilian.web.id","RESEND_FROM_EMAIL":"arvo <notifikasi@arvo.ilyaswilian.web.id>","SUPABASE_STORAGE_BUCKET":"arvo-photos","SUPABASE_URL":"https://uybfhmgwmkkmlfxcegbf.supabase.co","VAPID_SUBJECT":"mailto:halo@ilyaswilian.web.id"}}
