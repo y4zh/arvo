@@ -1,4 +1,4 @@
-import { isR2Configured, type RuntimeEnv } from '../env';
+import { isSupabaseStorageConfigured, type RuntimeEnv } from '../env';
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -84,98 +84,24 @@ export async function validatePhotoFile(file: File): Promise<ValidatedUpload> {
 	return { bytes, mime: detected.mime, ext: detected.ext };
 }
 
-// --- AWS Signature v4 helper for Cloudflare R2 S3 API (pure Web Crypto, Workers-compatible) ---
+// Penyimpanan produksi: Supabase Storage lewat REST API.
+// Service role key hanya dipakai di server, tidak pernah dikirim ke browser.
 
-async function sha256Hex(data: Uint8Array | string): Promise<string> {
-	const input = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
-	const hash = await crypto.subtle.digest('SHA-256', input);
-	return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+function supabaseBase(env: RuntimeEnv): string {
+	return env.SUPABASE_URL!.replace(/\/$/, '');
 }
 
-async function hmacSha256(key: Uint8Array | string, data: string): Promise<Uint8Array> {
-	const rawKey = typeof key === 'string' ? new TextEncoder().encode(key) : new Uint8Array(key);
-	const cryptoKey = await crypto.subtle.importKey(
-		'raw',
-		rawKey,
-		{ name: 'HMAC', hash: 'SHA-256' },
-		false,
-		['sign']
-	);
-	const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(data));
-	return new Uint8Array(sig);
+function supabaseBucket(env: RuntimeEnv): string {
+	return env.SUPABASE_STORAGE_BUCKET || 'arvo-photos';
 }
 
-async function signR2Request(params: {
-	method: 'PUT' | 'GET' | 'DELETE';
-	env: RuntimeEnv;
-	key: string;
-	body?: Uint8Array;
-	contentType?: string;
-}): Promise<{ url: string; headers: Record<string, string> }> {
-	const accountId = params.env.R2_ACCOUNT_ID!;
-	const bucket = params.env.R2_BUCKET!;
-	const accessKeyId = params.env.R2_ACCESS_KEY_ID!;
-	const secretAccessKey = params.env.R2_SECRET_ACCESS_KEY!;
+function supabaseHeaders(env: RuntimeEnv): Record<string, string> {
+	const key = env.SUPABASE_SERVICE_ROLE_KEY!;
+	return { Authorization: `Bearer ${key}`, apikey: key };
+}
 
-	const host = `${accountId}.r2.cloudflarestorage.com`;
-	const canonicalUri = `/${bucket}/${encodeURIComponent(params.key)}`;
-	const url = `https://${host}${canonicalUri}`;
-
-	const now = new Date();
-	const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-	const dateStamp = amzDate.slice(0, 8);
-	const region = 'auto';
-	const service = 's3';
-
-	const payloadHash = await sha256Hex(params.body ?? new Uint8Array(0));
-
-	const headerMap: Record<string, string> = {
-		host,
-		'x-amz-content-sha256': payloadHash,
-		'x-amz-date': amzDate
-	};
-	if (params.contentType) {
-		headerMap['content-type'] = params.contentType;
-	}
-
-	const sortedKeys = Object.keys(headerMap).sort();
-	const canonicalHeaders = sortedKeys.map((k) => `${k}:${headerMap[k]}\n`).join('');
-	const signedHeaders = sortedKeys.join(';');
-
-	const canonicalRequest = [
-		params.method,
-		canonicalUri,
-		'',
-		canonicalHeaders,
-		signedHeaders,
-		payloadHash
-	].join('\n');
-
-	const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-	const stringToSign = [
-		'AWS4-HMAC-SHA256',
-		amzDate,
-		credentialScope,
-		await sha256Hex(canonicalRequest)
-	].join('\n');
-
-	const kDate = await hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
-	const kRegion = await hmacSha256(kDate, region);
-	const kService = await hmacSha256(kRegion, service);
-	const kSigning = await hmacSha256(kService, 'aws4_request');
-	const signatureBytes = await hmacSha256(kSigning, stringToSign);
-	const signature = Array.from(signatureBytes, (b) => b.toString(16).padStart(2, '0')).join('');
-
-	const headers: Record<string, string> = {
-		'x-amz-content-sha256': payloadHash,
-		'x-amz-date': amzDate,
-		Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
-	};
-	if (params.contentType) {
-		headers['content-type'] = params.contentType;
-	}
-
-	return { url, headers };
+export function supabasePublicPhotoUrl(env: RuntimeEnv, key: string): string {
+	return `${supabaseBase(env)}/storage/v1/object/public/${supabaseBucket(env)}/${key}`;
 }
 
 export async function saveUploadedPhoto(
@@ -183,44 +109,30 @@ export async function saveUploadedPhoto(
 	env: RuntimeEnv,
 	platform?: App.Platform
 ): Promise<{ key: string; url: string }> {
+	void platform;
 	const validated = await validatePhotoFile(file);
 	const key = `${crypto.randomUUID()}.${validated.ext}`;
 
-	// 1. Native Cloudflare Pages R2 binding
-	if (platform?.env?.ARVO_R2) {
-		await platform.env.ARVO_R2.put(key, validated.bytes, {
-			httpMetadata: { contentType: validated.mime }
-		});
-		const url = env.R2_PUBLIC_URL
-			? `${env.R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`
-			: `/api/media/${key}`;
-		return { key, url };
-	}
-
-	// 2. Cloudflare R2 via S3-compatible API credentials
-	if (isR2Configured(env, platform)) {
-		const signed = await signR2Request({
-			method: 'PUT',
-			env,
-			key,
-			body: validated.bytes,
-			contentType: validated.mime
-		});
-		const response = await fetch(signed.url, {
-			method: 'PUT',
-			headers: signed.headers,
-			body: new Blob([new Uint8Array(validated.bytes)], { type: validated.mime })
-		});
+	if (isSupabaseStorageConfigured(env)) {
+		const response = await fetch(
+			`${supabaseBase(env)}/storage/v1/object/${supabaseBucket(env)}/${key}`,
+			{
+				method: 'POST',
+				headers: {
+					...supabaseHeaders(env),
+					'Content-Type': validated.mime,
+					'x-upsert': 'true'
+				},
+				body: new Blob([new Uint8Array(validated.bytes)], { type: validated.mime })
+			}
+		);
 		if (!response.ok) {
-			throw new Error('Gagal menyimpan foto ke penyimpanan R2.');
+			throw new Error('Gagal menyimpan foto ke Supabase Storage.');
 		}
-		const url = env.R2_PUBLIC_URL
-			? `${env.R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`
-			: `/api/media/${key}`;
-		return { key, url };
+		return { key, url: supabasePublicPhotoUrl(env, key) };
 	}
 
-	// 3. Local dev filesystem storage (data/uploads)
+	// Fallback dev lokal: folder data/uploads
 	const fs = await import('node:fs/promises');
 	const path = await import('node:path');
 	const uploadDir = path.resolve(process.cwd(), 'data', 'uploads');
@@ -235,25 +147,18 @@ export async function readUploadedPhoto(
 	env: RuntimeEnv,
 	platform?: App.Platform
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+	void platform;
 	if (!isValidMediaKey(key)) return null;
 
 	const ext = key.split('.').pop() || 'jpg';
 	const fallbackMime =
 		ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
 
-	if (platform?.env?.ARVO_R2) {
-		const object = await platform.env.ARVO_R2.get(key);
-		if (!object) return null;
-		const buffer = await object.arrayBuffer();
-		return {
-			bytes: new Uint8Array(buffer),
-			contentType: object.httpMetadata?.contentType || fallbackMime
-		};
-	}
-
-	if (isR2Configured(env, platform)) {
-		const signed = await signR2Request({ method: 'GET', env, key });
-		const response = await fetch(signed.url, { method: 'GET', headers: signed.headers });
+	if (isSupabaseStorageConfigured(env)) {
+		const response = await fetch(
+			`${supabaseBase(env)}/storage/v1/object/${supabaseBucket(env)}/${key}`,
+			{ method: 'GET', headers: supabaseHeaders(env) }
+		);
 		if (!response.ok) return null;
 		const buffer = await response.arrayBuffer();
 		return {
@@ -273,23 +178,33 @@ export async function readUploadedPhoto(
 	}
 }
 
+function photoKeyFromUrl(photoUrl: string, env: RuntimeEnv): string | null {
+	if (photoUrl.startsWith('/api/media/')) {
+		return photoUrl.slice('/api/media/'.length);
+	}
+	if (isSupabaseStorageConfigured(env)) {
+		const prefix = `${supabaseBase(env)}/storage/v1/object/public/${supabaseBucket(env)}/`;
+		if (photoUrl.startsWith(prefix)) return photoUrl.slice(prefix.length);
+	}
+	return null;
+}
+
 export async function deleteUploadedPhotoByUrl(
 	photoUrl: string | null | undefined,
 	env: RuntimeEnv,
 	platform?: App.Platform
 ): Promise<void> {
-	if (!photoUrl || !photoUrl.startsWith('/api/media/')) return;
-	const key = photoUrl.slice('/api/media/'.length);
-	if (!isValidMediaKey(key)) return;
+	void platform;
+	if (!photoUrl) return;
+	const key = photoKeyFromUrl(photoUrl, env);
+	if (!key || !isValidMediaKey(key)) return;
 
 	try {
-		if (platform?.env?.ARVO_R2) {
-			await platform.env.ARVO_R2.delete(key);
-			return;
-		}
-		if (isR2Configured(env, platform)) {
-			const signed = await signR2Request({ method: 'DELETE', env, key });
-			await fetch(signed.url, { method: 'DELETE', headers: signed.headers });
+		if (isSupabaseStorageConfigured(env) && !photoUrl.startsWith('/api/media/')) {
+			await fetch(`${supabaseBase(env)}/storage/v1/object/${supabaseBucket(env)}/${key}`, {
+				method: 'DELETE',
+				headers: supabaseHeaders(env)
+			});
 			return;
 		}
 		const fs = await import('node:fs/promises');
@@ -297,6 +212,6 @@ export async function deleteUploadedPhotoByUrl(
 		const filePath = path.resolve(process.cwd(), 'data', 'uploads', key);
 		await fs.unlink(filePath);
 	} catch {
-		// Ignore missing file on cleanup
+		// File yang sudah hilang tidak perlu menggagalkan proses hapus barang.
 	}
 }

@@ -9,11 +9,9 @@ export interface RuntimeEnv {
 	PUBLIC_APP_NAME: string;
 	PUBLIC_APP_DOMAIN: string;
 	PUBLIC_APP_ORIGIN?: string;
-	R2_ACCOUNT_ID?: string;
-	R2_ACCESS_KEY_ID?: string;
-	R2_SECRET_ACCESS_KEY?: string;
-	R2_BUCKET?: string;
-	R2_PUBLIC_URL?: string;
+	SUPABASE_URL?: string;
+	SUPABASE_SERVICE_ROLE_KEY?: string;
+	SUPABASE_STORAGE_BUCKET?: string;
 	VAPID_PUBLIC_KEY?: string;
 	VAPID_PRIVATE_KEY?: string;
 	VAPID_SUBJECT?: string;
@@ -58,11 +56,9 @@ export function getRuntimeEnv(platform?: App.Platform): RuntimeEnv {
 		PUBLIC_APP_NAME: pick('PUBLIC_APP_NAME') || 'arvo',
 		PUBLIC_APP_DOMAIN: pick('PUBLIC_APP_DOMAIN') || 'arvo.ilyaswilian.web.id',
 		PUBLIC_APP_ORIGIN: pick('PUBLIC_APP_ORIGIN'),
-		R2_ACCOUNT_ID: pick('R2_ACCOUNT_ID'),
-		R2_ACCESS_KEY_ID: pick('R2_ACCESS_KEY_ID'),
-		R2_SECRET_ACCESS_KEY: pick('R2_SECRET_ACCESS_KEY'),
-		R2_BUCKET: pick('R2_BUCKET'),
-		R2_PUBLIC_URL: pick('R2_PUBLIC_URL'),
+		SUPABASE_URL: pick('SUPABASE_URL'),
+		SUPABASE_SERVICE_ROLE_KEY: pick('SUPABASE_SERVICE_ROLE_KEY'),
+		SUPABASE_STORAGE_BUCKET: pick('SUPABASE_STORAGE_BUCKET') || 'arvo-photos',
 		VAPID_PUBLIC_KEY: pick('VAPID_PUBLIC_KEY'),
 		VAPID_PRIVATE_KEY: pick('VAPID_PRIVATE_KEY'),
 		VAPID_SUBJECT: pick('VAPID_SUBJECT'),
@@ -79,9 +75,6 @@ export function isResendConfigured(env: RuntimeEnv): boolean {
 	return Boolean(env.RESEND_API_KEY);
 }
 
-export function isR2Configured(env: RuntimeEnv, platform?: App.Platform): boolean {
-	if (platform?.env?.ARVO_R2) return true;
-	return Boolean(
-		env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET
-	);
+export function isSupabaseStorageConfigured(env: RuntimeEnv): boolean {
+	return Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
 }
