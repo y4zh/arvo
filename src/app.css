@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@theme {
+	--color-primary: #0097B2;
+	--color-primary-hover: #007A8F;
+	--color-primary-soft: #E0F2F6;
+	--color-on-primary: #FFFFFF;
+
+	--color-background: #F7F8F7;
+	--color-surface: #FFFFFF;
+	--color-surface-muted: #F4F6F5;
+	--color-ink: #17201C;
+	--color-ink-secondary: #5B6B62;
+	--color-border: #E2E8E4;
+
+	--color-safe: #12805C;
+	--color-safe-soft: #E4F3EC;
+
+	--color-lost: #C2410C;
+	--color-lost-strong: #9A3412;
+	--color-lost-soft: #FFF1E7;
+
+	--color-danger: #B3261E;
+	--color-danger-soft: #FCECEB;
+
+	--color-whatsapp: #128C4B;
+	--color-whatsapp-hover: #0E733D;
+
+	--radius-sm: 8px;
+	--radius-md: 12px;
+	--radius-lg: 16px;
+
+	--font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+	html {
+		font-family: var(--font-sans);
+		background-color: var(--color-background);
+		color: var(--color-ink);
+		-webkit-text-size-adjust: 100%;
+	}
+
+	input,
+	textarea,
+	select,
+	button {
+		font: inherit;
+	}
+
+	input:not([type="checkbox"]):not([type="radio"]),
+	textarea,
+	select {
+		font-size: max(1rem, 1em);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	/* Modern Web Guidance: prevent scroll chaining under native modal dialogs */
+	dialog:modal {
+		overscroll-behavior: contain;
+	}
+
+	dialog::backdrop {
+		background-color: rgb(23 32 28 / 0.45);
+		overflow: hidden;
+		overscroll-behavior: contain;
+	}
+}
+
+.item-code {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.tabular-nums {
+	font-variant-numeric: tabular-nums;
+}
+
+.sticky-bar-shadow {
+	box-shadow: 0 -4px 16px rgb(23 32 28 / 0.06);
+}
+
+/* Visually hidden helper keeping element accessible when needed */
+.sr-only-field {
+	position: absolute;
+	left: -9999px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+
+@media print {
+	@page {
+		size: A4 portrait;
+		margin: 12mm;
+	}
+
+	body {
+		background: #ffffff !important;
+	}
+
+	.no-print {
+		display: none !important;
+	}
+}
