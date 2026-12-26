@@ -53,8 +53,24 @@ export const actions: Actions = {
 				headers: event.request.headers
 			});
 		} catch (error) {
-			const err = error as { status?: number; body?: { code?: string; message?: string } };
-			console.error('login gagal', err.status, err.body?.code, err.body?.message);
+			const err = error as {
+				name?: string;
+				message?: string;
+				status?: number;
+				statusCode?: number;
+				body?: { code?: string; message?: string };
+				code?: string;
+			};
+			console.error(
+				'login gagal',
+				err.name,
+				err.message,
+				err.status,
+				err.statusCode,
+				err.code,
+				err.body?.code,
+				err.body?.message
+			);
 			return fail(401, {
 				error: 'Email atau kata sandi tidak sesuai.',
 				fieldErrors: {} as Record<string, string>,
