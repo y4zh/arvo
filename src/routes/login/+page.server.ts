@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { createAuth } from '$lib/server/auth';
+import { applyAuthCookies, createAuth } from '$lib/server/auth';
 import { formatZodErrors, getServerContext } from '$lib/server/http';
 import { checkRateLimit, RATE_LIMIT_POLICIES } from '$lib/server/security/rate-limit';
 import { loginSchema } from '$lib/utils/validation';
@@ -45,13 +45,15 @@ export const actions: Actions = {
 		const auth = await createAuth(event.platform, event.url.origin);
 
 		try {
-			await auth.api.signInEmail({
+			const result = await auth.api.signInEmail({
 				body: {
 					email: parsed.data.email,
 					password: parsed.data.password
 				},
-				headers: event.request.headers
+				headers: event.request.headers,
+				returnHeaders: true
 			});
+			applyAuthCookies(event.cookies, result.headers);
 		} catch (error) {
 			const err = error as {
 				name?: string;

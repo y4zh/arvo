@@ -22,8 +22,19 @@ export function resolveDbConfig(envSource?: Record<string, string | undefined>):
 
 export function getDb(envSource?: Record<string, string | undefined>): AppDb {
 	const config = resolveDbConfig(envSource);
-	const key = `${config.url}::${config.authToken ? 'auth' : 'noauth'}`;
+	const isLocalSqlite = config.url.startsWith('file:') || config.url === ':memory:';
 
+	if (!isLocalSqlite) {
+		// On Cloudflare Workers/Pages, create a fresh HTTP libSQL client per request
+		// so I/O objects are never reused across request contexts.
+		const client = createClient({
+			url: config.url,
+			authToken: config.authToken
+		});
+		return drizzle(client, { schema });
+	}
+
+	const key = `${config.url}::${config.authToken ? 'auth' : 'noauth'}`;
 	if (cachedDb && cachedKey === key) {
 		return cachedDb;
 	}
@@ -39,6 +50,13 @@ export function getDb(envSource?: Record<string, string | undefined>): AppDb {
 }
 
 export function getLibsqlClient(envSource?: Record<string, string | undefined>): Client {
-	getDb(envSource);
-	return cachedClient!;
+	const config = resolveDbConfig(envSource);
+	if (config.url.startsWith('file:') || config.url === ':memory:') {
+		getDb(envSource);
+		return cachedClient!;
+	}
+	return createClient({
+		url: config.url,
+		authToken: config.authToken
+	});
 }

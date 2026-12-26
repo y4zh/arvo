@@ -23,7 +23,13 @@ export function getRuntimeEnv(platform?: App.Platform): RuntimeEnv {
 	const p = platform?.env;
 	const proc = typeof process !== 'undefined' ? process.env : {};
 
+	const preferProc = proc.ARVO_USE_LOCAL_ENV === '1';
+
 	const pick = (key: keyof RuntimeEnv): string | undefined => {
+		if (preferProc) {
+			const fromProcFirst = proc[key];
+			if (typeof fromProcFirst === 'string' && fromProcFirst.length > 0) return fromProcFirst;
+		}
 		const fromPlatform = p?.[key as keyof NonNullable<App.Platform['env']>];
 		if (typeof fromPlatform === 'string' && fromPlatform.length > 0) return fromPlatform;
 		const fromPrivate = privateEnv[key];

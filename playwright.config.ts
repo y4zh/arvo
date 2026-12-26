@@ -20,6 +20,13 @@ export default defineConfig({
 		command: 'npm run dev -- --host localhost --port 5173',
 		url: 'http://localhost:5173',
 		reuseExistingServer: false,
-		timeout: 30_000
+		timeout: 30_000,
+		env: {
+			...process.env,
+			ARVO_USE_LOCAL_ENV: '1',
+			DATABASE_URL: 'file:local.db',
+			BETTER_AUTH_URL: 'http://localhost:5173',
+			PUBLIC_APP_ORIGIN: 'http://localhost:5173'
+		}
 	}
 });
