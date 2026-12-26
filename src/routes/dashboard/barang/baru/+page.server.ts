@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formatZodErrors, getServerContext } from '$lib/server/http';
 import { createOwnerItem } from '$lib/server/services/owner-items';
-import { saveUploadedPhoto } from '$lib/server/storage/media';
+import { isAllowedPhotoUrl, saveUploadedPhoto, toSafeUploadError } from '$lib/server/storage/media';
 import { itemInputSchema } from '$lib/utils/validation';
 import type { Actions } from './$types';
 
@@ -18,14 +18,14 @@ export const actions: Actions = {
 				const saved = await saveUploadedPhoto(uploadedFile, env, event.platform);
 				photoUrl = saved.url;
 			} catch (err) {
-				return fail(400, {
-					error: err instanceof Error ? err.message : 'Gagal mengunggah foto barang.'
+				const safe = toSafeUploadError(err);
+				return fail(safe.status, {
+					error: safe.message
 				});
 			}
 		}
 
-		// Only allow safe local media paths or seed paths
-		if (photoUrl && !photoUrl.startsWith('/api/media/') && !photoUrl.startsWith('/seed/')) {
+		if (photoUrl && !isAllowedPhotoUrl(photoUrl, env)) {
 			photoUrl = null;
 		}
 

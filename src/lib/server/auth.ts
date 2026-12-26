@@ -4,7 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { getDb } from './db';
 import * as schema from './db/schema';
-import { getRuntimeEnv, type RuntimeEnv } from './env';
+import { getRuntimeEnv, isLocalFilesystemAllowed, type RuntimeEnv } from './env';
 
 let localDevSecretCache: string | null = null;
 
@@ -13,8 +13,8 @@ async function resolveAuthSecret(env: RuntimeEnv): Promise<string> {
 		return env.BETTER_AUTH_SECRET;
 	}
 
-	// Only allow auto-generated local dev secret when using local file SQLite DB
-	if (!env.DATABASE_URL.startsWith('file:')) {
+	// Only allow auto-generated local dev secret in explicit local dev outside Workers
+	if (!isLocalFilesystemAllowed(env)) {
 		throw new Error('BETTER_AUTH_SECRET wajib diatur pada environment variable produksi.');
 	}
 

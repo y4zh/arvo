@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getServerContext, requireApiUser } from '$lib/server/http';
-import { saveUploadedPhoto } from '$lib/server/storage/media';
+import { saveUploadedPhoto, toSafeUploadError } from '$lib/server/storage/media';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
@@ -25,8 +25,7 @@ export const POST: RequestHandler = async (event) => {
 		const saved = await saveUploadedPhoto(file, env, event.platform);
 		return json({ url: saved.url }, { status: 201 });
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Gagal mengunggah foto. Coba lagi dengan file lain.';
-		return json({ error: message }, { status: 400 });
+		const safe = toSafeUploadError(err);
+		return json({ error: safe.message }, { status: safe.status });
 	}
 };

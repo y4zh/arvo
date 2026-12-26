@@ -51,13 +51,19 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
 	return out;
 }
 
+function normalizeBase64Url(value: string): string {
+	return value.trim().replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
 async function createVapidJwt(
 	audience: string,
 	subject: string,
 	publicKeyB64: string,
 	privateKeyB64: string
 ): Promise<string> {
-	const pubBytes = base64UrlToBytes(publicKeyB64);
+	const cleanPub = normalizeBase64Url(publicKeyB64);
+	const cleanPriv = normalizeBase64Url(privateKeyB64);
+	const pubBytes = base64UrlToBytes(cleanPub);
 	if (pubBytes.length !== 65 || pubBytes[0] !== 4) {
 		throw new Error('VAPID_PUBLIC_KEY tidak valid (harus uncompressed P-256).');
 	}
@@ -66,7 +72,7 @@ async function createVapidJwt(
 
 	const privateKey = await crypto.subtle.importKey(
 		'jwk',
-		{ kty: 'EC', crv: 'P-256', x, y, d: privateKeyB64 },
+		{ kty: 'EC', crv: 'P-256', x, y, d: cleanPriv },
 		{ name: 'ECDSA', namedCurve: 'P-256' },
 		false,
 		['sign']
@@ -211,6 +217,7 @@ export async function sendWebPushNotifications(
 	let sent = 0;
 	const expiredSubscriptionIds: string[] = [];
 	const bodyJson = JSON.stringify(payload);
+	const cleanPub = normalizeBase64Url(env.VAPID_PUBLIC_KEY!);
 
 	for (const target of targets) {
 		try {
@@ -218,7 +225,7 @@ export async function sendWebPushNotifications(
 			const jwt = await createVapidJwt(
 				audience,
 				env.VAPID_SUBJECT!,
-				env.VAPID_PUBLIC_KEY!,
+				cleanPub,
 				env.VAPID_PRIVATE_KEY!
 			);
 			const encrypted = await encryptPushPayload(bodyJson, target.p256dh, target.auth);
@@ -229,7 +236,7 @@ export async function sendWebPushNotifications(
 					TTL: '86400',
 					'Content-Type': 'application/octet-stream',
 					'Content-Encoding': 'aes128gcm',
-					Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY!}`
+					Authorization: `vapid t=${jwt}, k=${cleanPub}`
 				},
 				body: new Blob([new Uint8Array(encrypted)])
 			});
@@ -238,9 +245,15 @@ export async function sendWebPushNotifications(
 				sent += 1;
 			} else if (res.status === 404 || res.status === 410) {
 				expiredSubscriptionIds.push(target.id);
+				console.error('[arvo:push] subscription kedaluwarsa', { status: res.status });
+			} else {
+				console.error('[arvo:push] gagal kirim push', { status: res.status });
 			}
-		} catch {
-			// Individual endpoint failure should not block remaining devices or email fallback
+		} catch (err) {
+			console.error('[arvo:push] error kirim push', {
+				stage: 'push_dispatch_error',
+				name: err instanceof Error ? err.name : 'UnknownError'
+			});
 		}
 	}
 

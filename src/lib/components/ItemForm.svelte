@@ -81,14 +81,21 @@
 				method: 'POST',
 				body
 			});
-			const payload = await res.json();
+			let payload: { url?: string; error?: string } = {};
+			try {
+				payload = await res.json();
+			} catch {
+				payload = {};
+			}
 			if (!res.ok) {
-				uploadError = payload.error || 'Gagal mengunggah foto.';
+				uploadError =
+					payload.error ||
+					'Foto belum bisa disimpan saat ini. Coba lagi nanti atau simpan tanpa foto.';
 			} else if (typeof payload.url === 'string') {
 				photoUrl = payload.url;
 			}
 		} catch {
-			uploadError = 'Gagal terhubung ke server saat mengunggah foto.';
+			uploadError = 'Gagal terhubung ke server saat mengunggah foto. Coba lagi atau simpan tanpa foto.';
 		} finally {
 			uploadingPhoto = false;
 			input.value = '';

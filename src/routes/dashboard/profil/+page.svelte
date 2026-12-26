@@ -313,7 +313,7 @@
 						? 'bg-safe-soft text-safe'
 						: 'bg-surface text-ink-secondary border border-border'}"
 				>
-					{data.pushConfigured ? 'Siap' : 'Nonaktif'}
+					{data.pushConfigured ? 'Aktif' : 'Nonaktif'}
 				</span>
 			</div>
 
@@ -333,7 +333,7 @@
 						? 'bg-safe-soft text-safe'
 						: 'bg-surface text-ink-secondary border border-border'}"
 				>
-					{data.emailConfigured ? 'Siap' : 'Nonaktif'}
+					{data.emailConfigured ? 'Aktif' : 'Nonaktif'}
 				</span>
 			</div>
 		</div>

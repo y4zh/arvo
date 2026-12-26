@@ -6,7 +6,7 @@ import {
 	updateOwnerItem,
 	updateOwnerItemStatus
 } from '$lib/server/services/owner-items';
-import { deleteUploadedPhotoByUrl } from '$lib/server/storage/media';
+import { deleteUploadedPhotoByUrl, isAllowedPhotoUrl } from '$lib/server/storage/media';
 import { itemInputSchema, statusToggleSchema } from '$lib/utils/validation';
 import type { RequestHandler } from './$types';
 
@@ -63,11 +63,18 @@ export const PATCH: RequestHandler = async (event) => {
 		return json(formatZodErrors(parsed.error), { status: 400 });
 	}
 
+	const nextPhotoUrl =
+		parsed.data.photoUrl === undefined
+			? undefined
+			: parsed.data.photoUrl && isAllowedPhotoUrl(parsed.data.photoUrl.trim(), env)
+				? parsed.data.photoUrl.trim()
+				: null;
+
 	const result = await updateOwnerItem(db, authCheck.user.id, event.params.id, {
 		name: parsed.data.name,
 		category: parsed.data.category,
 		description: parsed.data.description,
-		photoUrl: parsed.data.photoUrl,
+		photoUrl: nextPhotoUrl,
 		status: parsed.data.status,
 		lastLocation: parsed.data.lastLocation,
 		chronology: parsed.data.chronology,

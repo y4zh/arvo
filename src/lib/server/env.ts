@@ -27,32 +27,34 @@ export function getRuntimeEnv(platform?: App.Platform): RuntimeEnv {
 
 	const pick = (key: keyof RuntimeEnv): string | undefined => {
 		if (preferProc) {
-			const fromProcFirst = proc[key];
-			if (typeof fromProcFirst === 'string' && fromProcFirst.length > 0) return fromProcFirst;
+			const fromProcFirst = proc[key]?.trim();
+			if (fromProcFirst) return fromProcFirst;
 		}
 		const fromPlatform = p?.[key as keyof NonNullable<App.Platform['env']>];
-		if (typeof fromPlatform === 'string' && fromPlatform.length > 0) return fromPlatform;
-		const fromPrivate = privateEnv[key];
-		if (typeof fromPrivate === 'string' && fromPrivate.length > 0) return fromPrivate;
-		const fromPublic = (publicEnv as Record<string, string | undefined>)[key];
-		if (typeof fromPublic === 'string' && fromPublic.length > 0) return fromPublic;
-		const fromProc = proc[key];
-		if (typeof fromProc === 'string' && fromProc.length > 0) return fromProc;
+		if (typeof fromPlatform === 'string' && fromPlatform.trim().length > 0) {
+			return fromPlatform.trim();
+		}
+		const fromPrivate = privateEnv[key]?.trim();
+		if (fromPrivate) return fromPrivate;
+		const fromPublic = (publicEnv as Record<string, string | undefined>)[key]?.trim();
+		if (fromPublic) return fromPublic;
+		const fromProc = proc[key]?.trim();
+		if (fromProc) return fromProc;
 		return undefined;
 	};
 
 	const databaseUrl =
 		pick('DATABASE_URL') ||
-		p?.TURSO_DATABASE_URL ||
-		privateEnv.TURSO_DATABASE_URL ||
-		proc.TURSO_DATABASE_URL ||
+		p?.TURSO_DATABASE_URL?.trim() ||
+		privateEnv.TURSO_DATABASE_URL?.trim() ||
+		proc.TURSO_DATABASE_URL?.trim() ||
 		'file:local.db';
 
 	const databaseAuthToken =
 		pick('DATABASE_AUTH_TOKEN') ||
-		p?.TURSO_AUTH_TOKEN ||
-		privateEnv.TURSO_AUTH_TOKEN ||
-		proc.TURSO_AUTH_TOKEN;
+		p?.TURSO_AUTH_TOKEN?.trim() ||
+		privateEnv.TURSO_AUTH_TOKEN?.trim() ||
+		proc.TURSO_AUTH_TOKEN?.trim();
 
 	return {
 		DATABASE_URL: databaseUrl,
@@ -71,6 +73,23 @@ export function getRuntimeEnv(platform?: App.Platform): RuntimeEnv {
 		RESEND_API_KEY: pick('RESEND_API_KEY'),
 		RESEND_FROM_EMAIL: pick('RESEND_FROM_EMAIL')
 	};
+}
+
+export function isCloudflareWorkersRuntime(): boolean {
+	return (
+		typeof navigator !== 'undefined' &&
+		typeof navigator.userAgent === 'string' &&
+		navigator.userAgent.includes('Cloudflare-Workers')
+	);
+}
+
+/**
+ * Local filesystem fallback (data/uploads, .dev-auth-secret) is ONLY allowed
+ * in explicit local dev using a file: SQLite database outside Cloudflare Workers.
+ */
+export function isLocalFilesystemAllowed(env: RuntimeEnv): boolean {
+	if (isCloudflareWorkersRuntime()) return false;
+	return env.DATABASE_URL.startsWith('file:');
 }
 
 export function isWebPushConfigured(env: RuntimeEnv): boolean {

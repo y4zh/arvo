@@ -65,6 +65,10 @@ export async function sendBackupEmail(
 		});
 
 		if (!response.ok) {
+			console.error('[arvo:email] gagal kirim email cadangan', {
+				stage: 'resend_http_error',
+				status: response.status
+			});
 			return {
 				configured: true,
 				sent: false,
@@ -74,6 +78,9 @@ export async function sendBackupEmail(
 
 		return { configured: true, sent: true };
 	} catch {
+		console.error('[arvo:email] gagal kirim email cadangan', {
+			stage: 'resend_network_error'
+		});
 		return {
 			configured: true,
 			sent: false,
