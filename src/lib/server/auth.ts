@@ -1,7 +1,7 @@
-import { getRequestEvent } from '$app/server';
+import type { Cookies } from '@sveltejs/kit';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { sveltekitCookies } from 'better-auth/svelte-kit';
+import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { getDb } from './db';
 import * as schema from './db/schema';
 import { getRuntimeEnv, type RuntimeEnv } from './env';
@@ -144,9 +144,33 @@ export async function createAuth(platform?: App.Platform, requestOrigin?: string
 					defaultValue: true
 				}
 			}
-		},
-		plugins: [sveltekitCookies(getRequestEvent)]
+		}
 	});
+}
+
+/**
+ * Applies Set-Cookie headers returned by Better Auth directly to SvelteKit's event.cookies
+ * without relying on AsyncLocalStorage / getRequestEvent() (safe on Cloudflare Pages).
+ */
+export function applyAuthCookies(cookies: Cookies, headers: Headers): void {
+	const rawList: string[] =
+		typeof headers.getSetCookie === 'function'
+			? headers.getSetCookie()
+			: (() => {
+					const single = headers.get('set-cookie');
+					return single ? [single] : [];
+				})();
+
+	for (const headerValue of rawList) {
+		const parsed = parseSetCookieHeader(headerValue);
+		for (const [name, attributes] of parsed) {
+			const opts = toCookieOptions(attributes);
+			cookies.set(name, attributes.value, {
+				...opts,
+				path: attributes.path || '/'
+			});
+		}
+	}
 }
 
 export type AppAuth = Awaited<ReturnType<typeof createAuth>>;
